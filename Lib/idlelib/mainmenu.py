@@ -52,6 +52,7 @@ menudefs = [
    ('Find _Selection', '<<find-selection>>'),
    ('Find in Files...', '<<find-in-files>>'),
    ('R_eplace...', '<<replace>>'),
+   ('Rename Local Identifier in File...', '<<rename-identifier>>'),
    None,
    ('Go to _Line', '<<goto-line>>'),
    ('S_how Completions', '<<force-open-completions>>'),
@@ -103,6 +104,11 @@ menudefs = [
    ('Show _Code Context', '<<toggle-code-context>>'),
    ('Show _Line Numbers', '<<toggle-line-numbers>>'),
    ('_Zoom Height', '<<zoom-height>>'),
+   ]),
+
+ ('view', [
+   ('Split Editor', '<<split-editor>>'),
+   ('Close Split', '<<close-split-editor>>'),
    ]),
 
  ('window', [

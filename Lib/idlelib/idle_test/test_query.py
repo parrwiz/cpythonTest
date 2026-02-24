@@ -16,7 +16,7 @@ from tkinter import Tk, END
 
 import sys
 from unittest import mock
-from idlelib.idle_test.mock_tk import Var
+from idlelib.idle_test.mock_tk import Var, Text
 
 
 # NON-GUI TESTS
@@ -149,6 +149,7 @@ class GotoTest(unittest.TestCase):
         def __init__(self, dummy_entry):
             self.entry = Var(value=dummy_entry)
             self.entry_error = {'text': ''}
+            self.parent = Text() #mock tk text widget
         def showerror(self, message):
             self.entry_error['text'] = message
 
@@ -160,7 +161,7 @@ class GotoTest(unittest.TestCase):
     def test_bad_goto(self):
         dialog = self.Dummy_ModuleName('0')
         self.assertEqual(dialog.entry_ok(), None)
-        self.assertIn('not a positive integer', dialog.entry_error['text'])
+        self.assertIn('0 is not a valid line number', dialog.entry_error['text'])
 
     def test_good_goto(self):
         dialog = self.Dummy_ModuleName('1')

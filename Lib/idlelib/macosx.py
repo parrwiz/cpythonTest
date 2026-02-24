@@ -158,20 +158,29 @@ def overrideRootMenu(root, flist):
     from idlelib import mainmenu
     from idlelib import window
 
-    closeItem = mainmenu.menudefs[0][1][-2]
+    def get_menu_items(menu_name):
+        for name, items in mainmenu.menudefs:
+            if name == menu_name:
+                return items
+        raise ValueError(f"menu {menu_name!r} not found")
+
+    file_menu = get_menu_items('file')
+    closeItem = file_menu[-2]
 
     # Remove the last 3 items of the file menu: a separator, close window and
     # quit. Close window will be reinserted just above the save item, where
     # it should be according to the HIG. Quit is in the application menu.
-    del mainmenu.menudefs[0][1][-3:]
-    mainmenu.menudefs[0][1].insert(6, closeItem)
+    del file_menu[-3:]
+    file_menu.insert(6, closeItem)
 
     # Remove the 'About' entry from the help menu, it is in the application
     # menu
-    del mainmenu.menudefs[-1][1][0:2]
+    help_menu = get_menu_items('help')
+    del help_menu[0:2]
     # Remove the 'Configure Idle' entry from the options menu, it is in the
     # application menu as 'Preferences'
-    del mainmenu.menudefs[-3][1][0:2]
+    options_menu = get_menu_items('options')
+    del options_menu[0:2]
     menubar = Menu(root)
     root.configure(menu=menubar)
 
@@ -238,7 +247,7 @@ def overrideRootMenu(root, flist):
         # replace default "Help" item in Help menu
         root.createcommand('::tk::mac::ShowHelp', help_dialog)
         # remove redundant "IDLE Help" from menu
-        del mainmenu.menudefs[-1][1][0]
+        del help_menu[0]
 
 def fixb2context(root):
     '''Removed bad AquaTk Button-2 (right) and Paste bindings.

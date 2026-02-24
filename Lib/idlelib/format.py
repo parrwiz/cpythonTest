@@ -293,7 +293,7 @@ class FormatRegion:
         head, tail, chars, lines = self.get_region()
         for pos in range(len(lines) - 1):
             line = lines[pos]
-            lines[pos] = '##' + line
+            lines[pos] = '###' + line
         self.set_region(head, tail, chars, lines)
         return "break"
 

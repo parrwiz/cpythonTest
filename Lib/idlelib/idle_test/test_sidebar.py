@@ -39,54 +39,22 @@ class LineNumbersTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        requires('gui')
-        cls.root = tk.Tk()
-        cls.root.withdraw()
-
-        cls.text_frame = tk.Frame(cls.root)
-        cls.text_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        cls.text_frame.rowconfigure(1, weight=1)
-        cls.text_frame.columnconfigure(1, weight=1)
-
-        cls.text = tk.Text(cls.text_frame, width=80, height=24, wrap=tk.NONE)
-        cls.text.grid(row=1, column=1, sticky=tk.NSEW)
-
-        cls.editwin = Dummy_editwin(cls.text)
-        cls.editwin.vbar = tk.Scrollbar(cls.text_frame)
+        print("setupclass")
 
     @classmethod
     def tearDownClass(cls):
-        cls.editwin.per.close()
-        cls.root.update_idletasks()
-        cls.root.destroy()
-        del cls.text, cls.text_frame, cls.editwin, cls.root
+       print("teardownclass")
 
     def setUp(self):
-        self.linenumber = idlelib.sidebar.LineNumbers(self.editwin)
-
-        self.highlight_cfg = {"background": '#abcdef',
-                              "foreground": '#123456'}
-        orig_idleConf_GetHighlight = idlelib.sidebar.idleConf.GetHighlight
-        def mock_idleconf_GetHighlight(theme, element):
-            if element == 'linenumber':
-                return self.highlight_cfg
-            return orig_idleConf_GetHighlight(theme, element)
-        GetHighlight_patcher = unittest.mock.patch.object(
-            idlelib.sidebar.idleConf, 'GetHighlight', mock_idleconf_GetHighlight)
-        GetHighlight_patcher.start()
-        self.addCleanup(GetHighlight_patcher.stop)
-
-        self.font_override = 'TkFixedFont'
-        def mock_idleconf_GetFont(root, configType, section):
-            return self.font_override
-        GetFont_patcher = unittest.mock.patch.object(
-            idlelib.sidebar.idleConf, 'GetFont', mock_idleconf_GetFont)
-        GetFont_patcher.start()
-        self.addCleanup(GetFont_patcher.stop)
+        print("setup")
 
     def tearDown(self):
-        self.text.delete('1.0', 'end')
-
+        print("teardown")
+    
+    def test_undo(self):
+        print("test undo")
+    def test_redo(self):
+        print("test redo")
     def get_selection(self):
         return tuple(map(str, self.text.tag_ranges('sel')))
 

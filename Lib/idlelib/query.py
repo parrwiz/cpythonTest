@@ -231,15 +231,24 @@ class Goto(Query):
     # Used in editor.EditorWindow.goto_line_event.
 
     def entry_ok(self):
+        max_lineno = int(self.parent.index('end').split('.')[0])
         try:
             lineno = int(self.entry.get())
         except ValueError:
             self.showerror('not a base 10 integer.')
             return None
-        if lineno <= 0:
-            self.showerror('not a positive integer.')
+        if lineno == 0:
+            self.showerror('0 is not a valid line number')
+            return None
+        if lineno < -max_lineno:
+            self.showerror(f'Negative entries must be between -{max_lineno} and -1, inclusive')
+            return None
+        if lineno > max_lineno:
+            self.showerror(f'Enter a number between 1 and {max_lineno}, inclusive')
             return None
         return lineno
+
+
 
 
 class HelpSource(Query):

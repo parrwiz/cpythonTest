@@ -76,7 +76,7 @@ def idle_showwarning(
     try:
         file.write(idle_formatwarning(
                 message, category, filename, lineno, line=line))
-        file.write(">>> ")
+        file.write(">>>:-) ")
     except (AttributeError, OSError):
         pass  # if file (probably __stderr__) is invalid, skip warning.
 
@@ -149,7 +149,9 @@ class PyShellEditorWindow(EditorWindow):
         ("Paste", "<<paste>>", "rmenu_check_paste"),
         (None, None, None),
         ("Set Breakpoint", "<<set-breakpoint>>", None),
-        ("Clear Breakpoint", "<<clear-breakpoint>>", None)
+        ("Clear Breakpoint", "<<clear-breakpoint>>", None),
+        (None, None, None),
+        ("Rename Local Identifier in File", "<<rename-identifier>>", None),
     ]
 
     def color_breakpoint_text(self, color=True):
@@ -868,6 +870,7 @@ class PyShell(OutputWindow):
     del _idx
 
     allow_line_numbers = False
+    allow_explorer = False
     user_input_insert_tags = "stdin"
 
     # New classes
@@ -893,7 +896,7 @@ class PyShell(OutputWindow):
         # indentwidth must be 8 when using tabs.  See note in EditorWindow:
         self.indentwidth = 4
 
-        self.sys_ps1 = sys.ps1 if hasattr(sys, 'ps1') else '>>>\n'
+        self.sys_ps1 = sys.ps1 if hasattr(sys, 'ps1') else '>>>:-) \n'
         self.prompt_last_line = self.sys_ps1.split('\n')[-1]
         self.prompt = self.sys_ps1  # Changes when debug active
 
