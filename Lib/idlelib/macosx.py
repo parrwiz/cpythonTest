@@ -171,7 +171,10 @@ def overrideRootMenu(root, flist):
     del mainmenu.menudefs[-1][1][0:2]
     # Remove the 'Configure Idle' entry from the options menu, it is in the
     # application menu as 'Preferences'
-    del mainmenu.menudefs[-3][1][0:2]
+    for _item in mainmenu.menudefs:
+        if _item[0] == 'options':
+            del _item[1][0:2]
+            break
     menubar = Menu(root)
     root.configure(menu=menubar)
 

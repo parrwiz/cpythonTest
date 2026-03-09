@@ -105,6 +105,11 @@ menudefs = [
    ('_Zoom Height', '<<zoom-height>>'),
    ]),
 
+ ('view', [
+   ('Split Editor', '<<split-editor>>'),
+   ('Close Split', '<<close-split-editor>>'),
+   ]),
+
  ('window', [
    ]),
 

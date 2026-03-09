@@ -11,9 +11,10 @@ import webbrowser
 
 from tkinter import *
 from tkinter.font import Font
-from tkinter.ttk import Scrollbar
+from tkinter.ttk import Scrollbar, PanedWindow, Button as TtkButton, Treeview
 from tkinter import simpledialog
 from tkinter import messagebox
+from tkinter import filedialog
 
 from idlelib.config import idleConf
 from idlelib import configdialog
@@ -56,6 +57,7 @@ class EditorWindow:
 
     allow_code_context = True
     allow_line_numbers = True
+    allow_explorer = True
     user_input_insert_tags = None
 
     def __init__(self, flist=None, filename=None, key=None, root=None):
@@ -83,7 +85,23 @@ class EditorWindow:
 
         self.prompt_last_line = ''  # Override in PyShell
         self.text_frame = text_frame = Frame(top)
-        self.vbar = vbar = Scrollbar(text_frame, name='vbar')
+        if self.allow_explorer:
+            self.main_area_paned = main_area_paned = PanedWindow(
+                text_frame, orient='horizontal')
+            self.explorer_frame = explorer_frame = Frame(main_area_paned)
+            editor_parent = main_area_paned
+        else:
+            self.main_area_paned = None
+            self.explorer_frame = None
+            editor_parent = text_frame
+        self.editor_paned = editor_paned = PanedWindow(
+            editor_parent, orient='horizontal')
+        self.editor_main_frame = editor_main_frame = Frame(editor_paned)
+        editor_paned.add(editor_main_frame, weight=1)
+        if self.allow_explorer:
+            main_area_paned.add(explorer_frame, weight=0)
+            main_area_paned.add(editor_paned, weight=1)
+        self.vbar = vbar = Scrollbar(editor_main_frame, name='vbar')
         width = idleConf.GetOption('main', 'EditorWindow', 'width', type='int')
         text_options = {
                 'name': 'text',
@@ -95,8 +113,26 @@ class EditorWindow:
                 'height': idleConf.GetOption(
                         'main', 'EditorWindow', 'height', type='int'),
                 }
-        self.text = text = MultiCallCreator(Text)(text_frame, **text_options)
+        self.text = text = MultiCallCreator(Text)(editor_main_frame,
+                              **text_options)
         self.top.focused_widget = self.text
+        self._split_panes = []
+        self._active_text = self.text
+        self._pane_files = {self.text: None}
+        self._explorer_paths = {}
+        self._explorer_root = None
+
+        if self.allow_explorer:
+            self.open_folder_button = TtkButton(
+                explorer_frame, text='Open Folder', command=self.open_folder_event)
+            self.explorer_tree = Treeview(explorer_frame, show='tree')
+            self.explorer_vbar = Scrollbar(
+                explorer_frame, command=self.explorer_tree.yview)
+            self.explorer_tree['yscrollcommand'] = self.explorer_vbar.set
+        else:
+            self.open_folder_button = None
+            self.explorer_tree = None
+            self.explorer_vbar = None
 
         self.createmenubar()
         self.apply_bindings()
@@ -138,6 +174,9 @@ class EditorWindow:
         text.bind("<<find-selection>>", self.find_selection_event)
         text.bind("<<replace>>", self.replace_event)
         text.bind("<<goto-line>>", self.goto_line_event)
+        text.bind("<<split-editor>>", self.split_editor_event)
+        text.bind("<<close-split-editor>>", self.close_split_event)
+        text.bind("<FocusIn>", self._set_active_text_event)
         text.bind("<<smart-backspace>>",self.smart_backspace_event)
         text.bind("<<newline-and-indent>>",self.newline_and_indent_event)
         text.bind("<<smart-indent>>",self.smart_indent_event)
@@ -172,6 +211,24 @@ class EditorWindow:
         text_frame.pack(side=LEFT, fill=BOTH, expand=1)
         text_frame.rowconfigure(1, weight=1)
         text_frame.columnconfigure(1, weight=1)
+        if self.allow_explorer:
+            main_area_paned.grid(row=1, column=1, sticky=NSEW)
+
+            explorer_frame.rowconfigure(1, weight=1)
+            explorer_frame.columnconfigure(0, weight=1)
+            self.open_folder_button.grid(row=0, column=0, columnspan=2,
+                                         sticky=EW, padx=4, pady=(4, 2))
+            self.explorer_tree.grid(row=1, column=0, sticky=NSEW,
+                                    padx=(4, 0), pady=(0, 4))
+            self.explorer_vbar.grid(row=1, column=1, sticky=NSEW,
+                                    padx=(0, 4), pady=(0, 4))
+            self.explorer_tree.bind("<Double-1>", self._open_selected_explorer_item)
+            self.explorer_tree.bind("<Return>", self._open_selected_explorer_item)
+        else:
+            editor_paned.grid(row=1, column=1, sticky=NSEW)
+
+        editor_main_frame.rowconfigure(1, weight=1)
+        editor_main_frame.columnconfigure(1, weight=1)
         vbar['command'] = self.handle_yview
         vbar.grid(row=1, column=2, sticky=NSEW)
         text['yscrollcommand'] = vbar.set
@@ -291,6 +348,7 @@ class EditorWindow:
         text.bind("<<run-module>>", scriptbinding.run_module_event)
         text.bind("<<run-custom>>", scriptbinding.run_custom_event)
         text.bind("<<do-rstrip>>", self.Rstrip(self).do_rstrip)
+        text.bind("<<rename-identifier>>", self.rename_identifier_event)
         self.ctip = ctip = self.Calltip(self)
         text.bind("<<try-open-calltip>>", ctip.try_open_calltip_event)
         #refresh-calltip must come after paren-closed to work right
@@ -423,6 +481,7 @@ class EditorWindow:
         ("format", "F_ormat"),
         ("run", "_Run"),
         ("options", "_Options"),
+        ("view", "_View"),
         ("window", "_Window"),
         ("help", "_Help"),
     ]
@@ -497,6 +556,263 @@ class EditorWindow:
             args = (lines, 'units')
         self.text.yview(event, *args)
         return 'break'
+
+    def _is_editor_text(self, widget):
+        if widget is self.text:
+            return True
+        return any(widget is pane['text'] for pane in self._split_panes)
+
+    def _set_active_text_event(self, event):
+        widget = event.widget
+        if self._is_editor_text(widget):
+            self._active_text = widget
+            self.top.focused_widget = widget
+            self.saved_change_hook()
+
+    def _get_active_filename(self):
+        active = self._active_text
+        if active is self.text:
+            return self.io.filename
+        return self._pane_files.get(active)
+
+    def open_folder_event(self, event=None):
+        if not self.allow_explorer:
+            return "break"
+        folder = filedialog.askdirectory(parent=self.top, mustexist=True)
+        if folder:
+            self._load_explorer_tree(folder)
+        return "break"
+
+    def _load_explorer_tree(self, folder):
+        if self.explorer_tree is None:
+            return
+        self.explorer_tree.delete(*self.explorer_tree.get_children())
+        self._explorer_paths.clear()
+        root_text = os.path.basename(folder.rstrip(os.sep)) or folder
+        root_item = self.explorer_tree.insert('', 'end', text=root_text, open=True)
+        self._explorer_paths[root_item] = folder
+        self._explorer_root = folder
+        self._insert_explorer_children(root_item, folder)
+
+    def _insert_explorer_children(self, parent_item, folder):
+        try:
+            entries = sorted(
+                os.scandir(folder),
+                key=lambda entry: (not entry.is_dir(follow_symlinks=False),
+                                   entry.name.lower()),
+            )
+        except OSError:
+            return
+
+        for entry in entries:
+            path = entry.path
+            item = self.explorer_tree.insert(parent_item, 'end', text=entry.name)
+            self._explorer_paths[item] = path
+            if entry.is_dir(follow_symlinks=False):
+                self._insert_explorer_children(item, path)
+
+    def _open_selected_explorer_item(self, event=None):
+        if self.explorer_tree is None:
+            return "break"
+        selection = self.explorer_tree.selection()
+        if not selection:
+            return "break"
+        path = self._explorer_paths.get(selection[0])
+        if not path or not os.path.isfile(path):
+            return "break"
+        self._open_file_in_active_pane(path)
+        return "break"
+
+    def _open_file_in_active_pane(self, path):
+        target = self._active_text if self._is_editor_text(self._active_text) else self.text
+        if target is self.text:
+            if self.io.loadfile(path):
+                self._pane_files[self.text] = path
+                self.saved_change_hook()
+            return
+
+        try:
+            with open(path, 'r', encoding='utf-8', errors='replace') as file:
+                contents = file.read()
+        except OSError as err:
+            messagebox.showerror(title='Open File', message=str(err), parent=self.top)
+            return
+
+        target.delete('1.0', 'end')
+        if contents:
+            target.insert('1.0', contents)
+        target.edit_modified(False)
+        target.mark_set('insert', '1.0')
+        target.see('insert')
+        target.focus_set()
+        self._pane_files[target] = path
+        # Update syntax coloring for the split pane based on file type.
+        self._update_split_colorizer(target, path)
+        self.saved_change_hook()
+
+    def _update_split_colorizer(self, split_text, filename):
+        """Add or remove syntax coloring on a split pane based on file type."""
+        pane = None
+        for p in self._split_panes:
+            if p['text'] is split_text:
+                pane = p
+                break
+        if pane is None:
+            return
+        # Remove existing colorizer if present.
+        old_color = pane.get('color')
+        per = pane.get('percolator')
+        if old_color and per:
+            old_color.removecolors()
+            per.removefilter(old_color)
+            pane['color'] = None
+        # Add colorizer if it's a Python source file.
+        if self.ispythonsource(filename):
+            color = self.ColorDelegator()
+            per.insertfilter(color)
+            pane['color'] = color
+
+    def _save_split_pane(self, event=None):
+        """Save the content of the currently active split pane."""
+        target = self._active_text
+        if target is self.text:
+            return self.io.save(event)
+        filepath = self._pane_files.get(target)
+        if not filepath:
+            return self._save_as_split_pane(event)
+        return self._write_split_pane(target, filepath)
+
+    def _save_as_split_pane(self, event=None):
+        """Save As for the currently active split pane."""
+        target = self._active_text
+        if target is self.text:
+            return self.io.save_as(event)
+        curr_dir = os.path.dirname(self._pane_files.get(target, '') or '')
+        filename = filedialog.asksaveasfilename(
+            parent=self.top,
+            initialdir=curr_dir or os.curdir,
+            filetypes=[("Python files", "*.py *.pyw"),
+                        ("All files", "*")],
+        )
+        if filename:
+            if self._write_split_pane(target, filename):
+                self._pane_files[target] = filename
+                self._update_split_colorizer(target, filename)
+        target.focus_set()
+        return "break"
+
+    def _write_split_pane(self, text_widget, filename):
+        """Write the content of a split pane text widget to a file."""
+        chars = text_widget.get('1.0', 'end-1c')
+        if not chars.endswith('\n'):
+            chars += '\n'
+        try:
+            with open(filename, 'w', encoding='utf-8') as f:
+                f.write(chars)
+                f.flush()
+                os.fsync(f.fileno())
+        except OSError as msg:
+            messagebox.showerror("I/O Error", str(msg), parent=text_widget)
+            return False
+        text_widget.edit_modified(False)
+        self.saved_change_hook()
+        return True
+
+    def split_editor_event(self, event=None):
+        split_frame = Frame(self.editor_paned)
+        split_vbar = Scrollbar(split_frame, name='split_vbar')
+        split_options = {
+                'name': f'split_text_{len(self._split_panes) + 1}',
+                'padx': 5,
+                'wrap': 'none',
+                'highlightthickness': 0,
+                'width': idleConf.GetOption('main', 'EditorWindow',
+                                            'width', type='int'),
+                'height': idleConf.GetOption('main', 'EditorWindow',
+                                             'height', type='int'),
+                'tabstyle': 'wordprocessor',
+                }
+        split_text = MultiCallCreator(Text)(split_frame, **split_options)
+        split_vbar['command'] = split_text.yview
+        split_text['yscrollcommand'] = split_vbar.set
+        split_text['font'] = self.text['font']
+        split_text.bind("<FocusIn>", self._set_active_text_event)
+
+        # Bind save events so Cmd+S / Save works in split panes.
+        split_text.bind("<<save-window>>", self._save_split_pane)
+        split_text.bind("<<save-window-as-file>>", self._save_as_split_pane)
+        # Propagate key-to-event mappings for save keys.
+        keydefs = self.mainmenu.default_keydefs
+        for event_name in ('<<save-window>>', '<<save-window-as-file>>'):
+            keys = keydefs.get(event_name, [])
+            if keys:
+                split_text.event_add(event_name, *keys)
+
+        split_frame.rowconfigure(1, weight=1)
+        split_frame.columnconfigure(1, weight=1)
+        split_vbar.grid(row=1, column=2, sticky=NSEW)
+        split_text.grid(row=1, column=1, sticky=NSEW)
+
+        self.editor_paned.add(split_frame, weight=1)
+
+        # Set up syntax coloring for the split pane.
+        EditorWindow.color_config(split_text)
+        split_per = self.Percolator(split_text)
+        src_file = self._pane_files.get(
+            self._active_text if self._is_editor_text(self._active_text)
+            else self.text)
+        split_color = None
+        if self.ispythonsource(src_file):
+            split_color = self.ColorDelegator()
+            split_per.insertfilter(split_color)
+
+        src = self._active_text if self._is_editor_text(self._active_text) else self.text
+        contents = src.get("1.0", "end-1c")
+        if contents:
+            split_text.insert("1.0", contents)
+        split_text.edit_modified(False)
+        self._split_panes.append({
+            'frame': split_frame,
+            'text': split_text,
+            'vbar': split_vbar,
+            'percolator': split_per,
+            'color': split_color,
+        })
+        self._pane_files[split_text] = self._pane_files.get(src)
+        split_text.focus_set()
+        self.saved_change_hook()
+        return "break"
+
+    def close_split_event(self, event=None):
+        if not self._split_panes:
+            return "break"
+
+        pane = None
+        if self._active_text is not self.text:
+            for existing in self._split_panes:
+                if existing['text'] is self._active_text:
+                    pane = existing
+                    break
+        if pane is None:
+            pane = self._split_panes[-1]
+
+        # Clean up syntax coloring resources.
+        if pane.get('color') and pane.get('percolator'):
+            pane['color'].removecolors()
+            pane['percolator'].removefilter(pane['color'])
+        if pane.get('percolator'):
+            pane['percolator'].close()
+
+        self.editor_paned.forget(pane['frame'])
+        pane['frame'].destroy()
+        self._split_panes.remove(pane)
+        self._pane_files.pop(pane['text'], None)
+
+        if self._active_text is pane['text']:
+            self._active_text = self.text
+            self.text.focus_set()
+        self.saved_change_hook()
+        return "break"
 
     rmenu = None
 
@@ -679,12 +995,17 @@ class EditorWindow:
         replace.replace(self.text)
         return "break"
 
+    def rename_identifier_event(self, event=None):
+        from idlelib import rename
+        rename.rename_identifier(self)
+        return "break"
+
     def goto_line_event(self, event):
         text = self.text
+        max_lineno = int(self.text.index('end-1c').split('.')[0])
         lineno = query.Goto(
                 text, "Go To Line",
-                "Enter a positive integer\n"
-                "('big' = end of file):"
+                f"Enter a positive number between 1 and {max_lineno}, inclusive"
                 ).result
         if lineno is not None:
             text.tag_remove("sel", "1.0", "end")
@@ -692,6 +1013,7 @@ class EditorWindow:
             text.see("insert")
             self.set_line_and_column()
         return "break"
+
 
     def open_module(self):
         """Get module name from user and open it.
@@ -1032,11 +1354,11 @@ class EditorWindow:
         self.undo.reset_undo()
 
     def short_title(self):
-        filename = self.io.filename
+        filename = self._get_active_filename()
         return os.path.basename(filename) if filename else "untitled"
 
     def long_title(self):
-        return self.io.filename or ""
+        return self._get_active_filename() or ""
 
     def center_insert_event(self, event):
         self.center()
@@ -1093,6 +1415,8 @@ class EditorWindow:
             pass
 
     def _close(self):
+        while self._split_panes:
+            self.close_split_event()
         if self.io.filename:
             self.update_recent_files_list(new_file=self.io.filename)
         window.unregister_callback(self.postwindowsmenu)

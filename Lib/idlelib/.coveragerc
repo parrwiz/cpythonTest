@@ -1,0 +1,4 @@
+[run]
+branch = True
+include = ./*
+dynamic_context = test_function

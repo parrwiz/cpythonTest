@@ -66,6 +66,8 @@ run-module= <Key-F5>
 run-custom= <Shift-Key-F5>
 check-module= <Alt-Key-x>
 zoom-height= <Alt-Key-2>
+split-editor= <Control-Shift-Key-S>
+close-split-editor= <Control-Shift-Key-W>
 
 [IDLE Classic Unix]
 copy=<Alt-Key-w> <Meta-Key-w>
@@ -126,6 +128,8 @@ run-module= <Key-F5>
 run-custom= <Shift-Key-F5>
 check-module= <Alt-Key-x>
 zoom-height= <Alt-Key-2>
+split-editor= <Control-Shift-Key-S>
+close-split-editor= <Control-Shift-Key-W>
 
 [IDLE Modern Unix]
 copy = <Control-Shift-Key-C> <Control-Key-Insert>
@@ -186,6 +190,8 @@ run-module= <Key-F5>
 run-custom= <Shift-Key-F5>
 check-module= <Alt-Key-x>
 zoom-height= <Alt-Key-2>
+split-editor= <Control-Shift-Key-S>
+close-split-editor= <Control-Shift-Key-W>
 
 [IDLE Classic Mac]
 copy=<Command-Key-c>
@@ -246,6 +252,8 @@ run-module= <Key-F5>
 run-custom= <Shift-Key-F5>
 check-module= <Option-Key-x>
 zoom-height= <Option-Key-0>
+split-editor= <Control-Shift-Key-S>
+close-split-editor= <Control-Shift-Key-W>
 
 [IDLE Classic OSX]
 toggle-tabs = <Control-Key-t>
@@ -307,3 +315,5 @@ run-module= <Key-F5>
 run-custom= <Shift-Key-F5>
 check-module= <Option-Key-x>
 zoom-height= <Option-Key-0>
+split-editor= <Control-Shift-Key-S>
+close-split-editor= <Control-Shift-Key-W>
